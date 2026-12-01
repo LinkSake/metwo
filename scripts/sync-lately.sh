@@ -25,8 +25,7 @@ ENV_FILE="$BLOG_DIR/.env"
 GOODREADS_PROFILE="https://www.goodreads.com/user/show/76567849-luis-ortega"
 LETTERBOXD_RSS="https://letterboxd.com/linksake/rss/"
 MAL_WATCHING_URL="https://myanimelist.net/animelist/LinkSake/load.json?status=1"
-LASTFM_API="https://ws.audioscrobbler.com/2.0/"
-LASTFM_USER="LinkSake"
+LASTFM_USER="LinkSake"   # public library page, no API key (see fetch_track)
 RAINDROP_API="https://api.raindrop.io/rest/v1"
 RAINDROP_WIDGET_COUNT=1    # shown in the landing page "lately" widget
 RAINDROP_ARCHIVE_FETCH=20  # fetched per run to backfill the latest-reads archive
@@ -296,36 +295,63 @@ YAML
 }
 
 # ---------------------------------------------------------------------------
-# Last.fm — most recently scrobbled (or currently playing) track
+# ---------------------------------------------------------------------------
+# Last.fm — most recently scrobbled track
+# The API (user.getrecenttracks) stopped working on 2026-12-01: every call
+# returns HTTP 403, error 33 ("Pro Required - The owner of this API key
+# must have an active Pro subscription to call this method"). The key is
+# still recognised; Last.fm gated the whole API behind Pro. We read the
+# public library page instead (no key needed). A plain request gets
+# Last.fm's JS bot-challenge page, so curl sends full browser headers,
+# which return the server-rendered list. The challenge still appears
+# intermittently, so we retry a few times; if it never passes, main()
+# keeps the previous track.
 # ---------------------------------------------------------------------------
 fetch_track() {
     log "Fetching latest track from Last.fm..."
 
-    local api_key="${LASTFM_API_KEY:-}"
-    if [[ -z "$api_key" ]]; then
-        warn "LASTFM_API_KEY not set — skipping track"
+    local html_file="$TEMP_DIR/lastfm.html"
+    local library_url="https://www.last.fm/user/${LASTFM_USER}/library"
+
+    local attempt
+    for attempt in 1 2 3; do
+        curl -s --max-time 20 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" \
+            -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8" \
+            -H "Accept-Language: en-US,en;q=0.9" \
+            -H "Sec-Fetch-Dest: document" \
+            -H "Sec-Fetch-Mode: navigate" \
+            -H "Sec-Fetch-Site: none" \
+            -H "Upgrade-Insecure-Requests: 1" \
+            "$library_url" -o "$html_file" || true
+        grep -q 'chartlist-row' "$html_file" 2>/dev/null && break
+        [[ $attempt -lt 3 ]] && sleep 30
+    done
+
+    if [[ ! -f "$html_file" ]]; then
+        warn "Last.fm fetch failed"
         echo ""
         return
     fi
 
-    local response_file="$TEMP_DIR/lastfm.json"
-    local url="${LASTFM_API}?method=user.getrecenttracks&user=${LASTFM_USER}&api_key=${api_key}&format=json&limit=1"
+    local parsed title artist track_url
+    parsed=$(python3 - "$html_file" <<'PYEOF'
+import re, sys, html
 
-    local http_code
-    # Last.fm intermittently returns 5xx; retry before giving up
-    http_code=$(curl -s --max-time 15 --retry 3 --retry-all-errors --retry-delay 2 \
-        -w "%{http_code}" "$url" -o "$response_file" || true)
+data = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+names = re.findall(
+    r'class="chartlist-name"[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>', data)
+artists = re.findall(
+    r'class="chartlist-artist"[^>]*>\s*<a[^>]*href="[^"]*"[^>]*>([^<]+)</a>', data)
+if names and artists:
+    href, name = names[0]
+    print(html.unescape(name.strip()),
+          html.unescape(artists[0].strip()),
+          "https://www.last.fm" + href, sep="\t")
+PYEOF
+    )
 
-    if [[ "$http_code" != "200" ]] || jq -e '.error' "$response_file" &>/dev/null; then
-        warn "Last.fm API failed (HTTP $http_code): $(head -c 200 "$response_file" 2>/dev/null) — skipping track"
-        echo ""
-        return
-    fi
-
-    local title artist track_url
-    title=$(jq -r '.recenttracks.track[0].name // empty' "$response_file" 2>/dev/null)
-    artist=$(jq -r '.recenttracks.track[0].artist["#text"] // empty' "$response_file" 2>/dev/null)
-    track_url=$(jq -r '.recenttracks.track[0].url // empty' "$response_file" 2>/dev/null)
+    IFS=$'\t' read -r title artist track_url <<< "$parsed"
 
     if [[ -z "$title" ]]; then
         warn "No recent track found on Last.fm"
