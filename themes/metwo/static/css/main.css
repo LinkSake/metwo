@@ -820,8 +820,15 @@ footer button:hover { color: var(--color-link-h); }
 .webring-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-md);
+  align-items: baseline;
+  gap: var(--space-sm);
   margin-top: var(--space-xs);
+}
+
+.webring-sep {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--color-muted);
 }
 
 .webring-nav a {

@@ -34,9 +34,11 @@
   {{ $prev := index $members (mod (add $i (sub $n 1)) $n) }}
   {{ $next := index $members (mod (add $i 1) $n) }}
   <nav class="webring-nav" aria-label="{{ $ring.name }}">
-    <a href="{{ $prev.url }}" rel="prev" title="{{ i18n "webring_prev" }}">&larr; {{ $prev.name }}</a>
-    <a href="{{ $ring.url }}" data-webring-random="{{ jsonify $others }}" title="{{ i18n "webring_random" }}">{{ i18n "webring_random" }}</a>
-    <a href="{{ $next.url }}" rel="next" title="{{ i18n "webring_next" }}">{{ $next.name }} &rarr;</a>
+    <a href="{{ $prev.url }}" rel="prev" title="{{ $prev.name }}">&lt; {{ i18n "webring_prev" }}</a>
+    <span class="webring-sep" aria-hidden="true">&middot;</span>
+    <a href="{{ $ring.url }}" data-webring-random="{{ jsonify $others }}">{{ i18n "webring_random" }}</a>
+    <span class="webring-sep" aria-hidden="true">&middot;</span>
+    <a href="{{ $next.url }}" rel="next" title="{{ $next.name }}">{{ i18n "webring_next" }} &gt;</a>
   </nav>
   {{ end }}
 </div>
