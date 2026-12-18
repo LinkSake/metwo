@@ -1,0 +1,10 @@
+# Webrings shown on the landing page, in order.
+# `members` is fetched at build time to work out the previous/next sites;
+# `self` is how this site appears in that list.
+- name: "GLUCH webring"
+  url: "https://gluch.org.mx/webring/"
+  members: "https://gluch.org.mx/api/members.json"
+  self: "https://luisangel.me/"
+  description:
+    en: "Personal sites from the community of the Grupo de Usuarios Linux de Chihuahua."
+    es: "Sitios personales de la comunidad del Grupo de Usuarios Linux de Chihuahua."

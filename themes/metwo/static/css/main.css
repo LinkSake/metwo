@@ -808,6 +808,39 @@ footer button:hover { color: var(--color-link-h); }
 }
 
 /* --------------------------------------------------------------------------
+   Webrings
+   -------------------------------------------------------------------------- */
+
+.webring {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.webring-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin-top: var(--space-xs);
+}
+
+.webring-nav a {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 1px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.webring-nav a:hover,
+.webring-nav a:focus-visible {
+  color: var(--color-accent-h);
+  border-color: var(--color-accent-h);
+  text-decoration: none;
+}
+
+/* --------------------------------------------------------------------------
    Landing responsive
    -------------------------------------------------------------------------- */
 
