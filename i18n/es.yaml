@@ -38,9 +38,9 @@ landing_see_more: "ver más"
 landing_posts: "escritura"
 landing_project: "proyecto"
 landing_webrings: "webrings"
-webring_prev: "sitio anterior"
-webring_next: "sitio siguiente"
-webring_random: "al azar"
+webring_prev: "anterior"
+webring_next: "siguiente"
+webring_random: "aleatorio"
 
 # Theme toggle
 theme_dark: "Oscuro"
