@@ -37,6 +37,10 @@ landing_lately_article: "article"
 landing_see_more: "see more"
 landing_posts: "writing"
 landing_project: "project"
+landing_webrings: "webrings"
+webring_prev: "previous site"
+webring_next: "next site"
+webring_random: "random"
 
 # Theme toggle
 theme_dark: "Dark"

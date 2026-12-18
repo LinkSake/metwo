@@ -156,5 +156,26 @@
   </section>
   {{ end }}
 
+  {{/* ------------------------------------------------------------------ */}}
+  {{/* Webrings                                                            */}}
+  {{/* ------------------------------------------------------------------ */}}
+  {{ with hugo.Data.webrings }}
+  <section class="landing-section" aria-label="{{ i18n "landing_webrings" }}">
+    <h2 class="section-label">{{ i18n "landing_webrings" }}</h2>
+    {{ range . }}{{ partial "webring.html" . }}{{ end }}
+  </section>
+  <script>
+    // "random" picks another member on click; without JS it opens the ring's page.
+    document.querySelectorAll('[data-webring-random]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        var urls = JSON.parse(a.dataset.webringRandom || '[]');
+        if (!urls.length) return;
+        e.preventDefault();
+        location.href = urls[Math.floor(Math.random() * urls.length)];
+      });
+    });
+  </script>
+  {{ end }}
+
 </div>
 {{ end }}
