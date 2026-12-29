@@ -1,7 +1,6 @@
 ---
 title: "chíngate al vecino"
 date: 2026-12-29T11:44:00-06:00
-draft: true
 simple: true
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: "screw your neighbor"
 date: 2026-12-29T11:44:00-06:00
-draft: true
 slug: "screw-your-neighbor"
 simple: true
 ---
