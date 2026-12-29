@@ -22,11 +22,10 @@ ENV_FILE="$BLOG_DIR/.env"
 # ---------------------------------------------------------------------------
 # External sources
 # ---------------------------------------------------------------------------
-GOODREADS_RSS="https://www.goodreads.com/review/list_rss/76567849?shelf=currently-reading"
+GOODREADS_PROFILE="https://www.goodreads.com/user/show/76567849-luis-ortega"
 LETTERBOXD_RSS="https://letterboxd.com/linksake/rss/"
 MAL_WATCHING_URL="https://myanimelist.net/animelist/LinkSake/load.json?status=1"
-LASTFM_API="https://ws.audioscrobbler.com/2.0/"
-LASTFM_USER="LinkSake"
+LASTFM_USER="LinkSake"   # public library page, no API key (see fetch_track)
 RAINDROP_API="https://api.raindrop.io/rest/v1"
 RAINDROP_WIDGET_COUNT=1    # shown in the landing page "lately" widget
 RAINDROP_ARCHIVE_FETCH=20  # fetched per run to backfill the latest-reads archive
@@ -43,6 +42,10 @@ NC='\033[0m'
 log()  { echo -e "${GREEN}[$(date +'%H:%M:%S')]${NC} $1" >&2; }
 warn() { echo -e "${YELLOW}[WARN]${NC} $1" >&2; }
 error(){ echo -e "${RED}[ERROR]${NC} $1" >&2; exit 1; }
+
+# Escape a value for a single-quoted YAML string (' -> ''). Uses a variable
+# for the quote so it behaves the same in bash 3.2 (macOS /bin/bash) and 5.x.
+yaml_sq() { local q="'"; printf '%s' "${1//$q/$q$q}"; }
 
 # ---------------------------------------------------------------------------
 # Bootstrap
@@ -118,17 +121,67 @@ PYEOF
 
 # ---------------------------------------------------------------------------
 # GoodReads — currently-reading shelf
+# The list_rss feed has returned 404 since 2026-11-06 and the shelf page
+# needs a login, but the public profile page still renders a
+# "<name> is Currently Reading" box without signing in. We parse the first
+# book from that box (a.bookTitle + the a.authorName that follows it).
+# If the markup changes, main() keeps the previous book.
 # ---------------------------------------------------------------------------
 fetch_book() {
     log "Fetching book from GoodReads..."
-    local rss_file="$TEMP_DIR/goodreads.xml"
+    local html_file="$TEMP_DIR/goodreads.html"
 
-    curl -s --max-time 15 "$GOODREADS_RSS" -o "$rss_file" || { warn "GoodReads fetch failed"; echo ""; return; }
+    curl -sL --max-time 15 -A "Mozilla/5.0" "$GOODREADS_PROFILE" -o "$html_file" \
+        || { warn "GoodReads fetch failed"; echo ""; return; }
 
-    local title author url
-    title=$(xml_get "$rss_file" "channel/item[0]/title")
-    author=$(xml_get "$rss_file" "channel/item[0]/author_name")
-    url=$(xml_get "$rss_file" "channel/item[0]/link")
+    local parsed title author url
+    parsed=$(python3 - "$html_file" <<'PYEOF'
+import sys
+from html.parser import HTMLParser
+
+class CurrentlyReading(HTMLParser):
+    """Collect (title, author, href) from the 'Currently Reading' box."""
+    def __init__(self):
+        super().__init__()
+        self.in_box = False      # inside the currently-reading bigBox
+        self.capture = None      # 'title' | 'author' while inside that <a>
+        self.books = []
+        self.text = ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        href = a.get("href") or ""
+        if tag == "a" and "shelf=currently-reading" in href and not self.books:
+            self.in_box = True   # the box's <h2> links to the shelf
+        if not self.in_box or tag != "a":
+            return
+        cls = (a.get("class") or "").split()
+        if "bookTitle" in cls:
+            self.books.append({"title": "", "author": "", "url": href})
+            self.capture, self.text = "title", ""
+        elif "authorName" in cls and self.books and not self.books[-1]["author"]:
+            self.capture, self.text = "author", ""
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.capture:
+            self.books[-1][self.capture] = " ".join(self.text.split())
+            self.capture = None
+
+    def handle_data(self, data):
+        if self.capture:
+            self.text += data
+
+p = CurrentlyReading()
+p.feed(open(sys.argv[1], encoding="utf-8", errors="replace").read())
+books = [b for b in p.books if b["title"]]
+if books:
+    b = books[0]
+    url = b["url"] if b["url"].startswith("http") else "https://www.goodreads.com" + b["url"]
+    print(b["title"], b["author"], url, sep="\t")
+PYEOF
+    )
+
+    IFS=$'\t' read -r title author url <<< "$parsed"
 
     if [[ -z "$title" ]]; then
         warn "No currently-reading book found on GoodReads"
@@ -137,8 +190,8 @@ fetch_book() {
     fi
 
     # Escape for YAML single-quote: double any single quotes
-    title="${title//\'/\'\'}"
-    author="${author//\'/\'\'}"
+    title=$(yaml_sq "$title")
+    author=$(yaml_sq "$author")
 
     log "Book: $title by $author"
     cat <<YAML
@@ -171,7 +224,7 @@ fetch_film() {
         return
     fi
 
-    title="${title//\'/\'\'}"
+    title=$(yaml_sq "$title")
 
     # Convert rating (e.g. 4.5) to star string (★★★★½)
     local stars
@@ -230,7 +283,7 @@ fetch_anime() {
     ' "$response_file" 2>/dev/null)
     anime_path=$(jq -r 'sort_by(-.updated_at) | .[0].anime_url // empty' "$response_file" 2>/dev/null)
 
-    title="${title//\'/\'\'}"
+    title=$(yaml_sq "$title")
 
     log "Anime: $title (ep $episode)"
     cat <<YAML
@@ -242,34 +295,63 @@ YAML
 }
 
 # ---------------------------------------------------------------------------
-# Last.fm — most recently scrobbled (or currently playing) track
+# ---------------------------------------------------------------------------
+# Last.fm — most recently scrobbled track
+# The API (user.getrecenttracks) stopped working on 2026-12-01: every call
+# returns HTTP 403, error 33 ("Pro Required - The owner of this API key
+# must have an active Pro subscription to call this method"). The key is
+# still recognised; Last.fm gated the whole API behind Pro. We read the
+# public library page instead (no key needed). A plain request gets
+# Last.fm's JS bot-challenge page, so curl sends full browser headers,
+# which return the server-rendered list. The challenge still appears
+# intermittently, so we retry a few times; if it never passes, main()
+# keeps the previous track.
 # ---------------------------------------------------------------------------
 fetch_track() {
     log "Fetching latest track from Last.fm..."
 
-    local api_key="${LASTFM_API_KEY:-}"
-    if [[ -z "$api_key" ]]; then
-        warn "LASTFM_API_KEY not set — skipping track"
+    local html_file="$TEMP_DIR/lastfm.html"
+    local library_url="https://www.last.fm/user/${LASTFM_USER}/library"
+
+    local attempt
+    for attempt in 1 2 3; do
+        curl -s --max-time 20 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" \
+            -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8" \
+            -H "Accept-Language: en-US,en;q=0.9" \
+            -H "Sec-Fetch-Dest: document" \
+            -H "Sec-Fetch-Mode: navigate" \
+            -H "Sec-Fetch-Site: none" \
+            -H "Upgrade-Insecure-Requests: 1" \
+            "$library_url" -o "$html_file" || true
+        grep -q 'chartlist-row' "$html_file" 2>/dev/null && break
+        [[ $attempt -lt 3 ]] && sleep 30
+    done
+
+    if [[ ! -f "$html_file" ]]; then
+        warn "Last.fm fetch failed"
         echo ""
         return
     fi
 
-    local response_file="$TEMP_DIR/lastfm.json"
-    local url="${LASTFM_API}?method=user.getrecenttracks&user=${LASTFM_USER}&api_key=${api_key}&format=json&limit=1"
+    local parsed title artist track_url
+    parsed=$(python3 - "$html_file" <<'PYEOF'
+import re, sys, html
 
-    local http_code
-    http_code=$(curl -s --max-time 15 -w "%{http_code}" "$url" -o "$response_file")
+data = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+names = re.findall(
+    r'class="chartlist-name"[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>', data)
+artists = re.findall(
+    r'class="chartlist-artist"[^>]*>\s*<a[^>]*href="[^"]*"[^>]*>([^<]+)</a>', data)
+if names and artists:
+    href, name = names[0]
+    print(html.unescape(name.strip()),
+          html.unescape(artists[0].strip()),
+          "https://www.last.fm" + href, sep="\t")
+PYEOF
+    )
 
-    if [[ "$http_code" != "200" ]]; then
-        warn "Last.fm API returned HTTP $http_code — skipping track"
-        echo ""
-        return
-    fi
-
-    local title artist track_url
-    title=$(jq -r '.recenttracks.track[0].name // empty' "$response_file" 2>/dev/null)
-    artist=$(jq -r '.recenttracks.track[0].artist["#text"] // empty' "$response_file" 2>/dev/null)
-    track_url=$(jq -r '.recenttracks.track[0].url // empty' "$response_file" 2>/dev/null)
+    IFS=$'\t' read -r title artist track_url <<< "$parsed"
 
     if [[ -z "$title" ]]; then
         warn "No recent track found on Last.fm"
@@ -277,8 +359,8 @@ fetch_track() {
         return
     fi
 
-    title="${title//\'/\'\'}"
-    artist="${artist//\'/\'\'}"
+    title=$(yaml_sq "$title")
+    artist=$(yaml_sq "$artist")
 
     log "Track: $title by $artist"
     cat <<YAML
@@ -287,6 +369,13 @@ track:
   artist: '$artist'
   url: '$track_url'
 YAML
+}
+
+# Print a top-level block (e.g. "track") from the existing data file, so a
+# failed fetch doesn't blank the last good value.
+previous_block() {
+    [[ -f "$DATA_FILE" ]] || return 0
+    awk -v key="$1:" '$0 == key {p=1} p && /^$/ {exit} p' "$DATA_FILE"
 }
 
 # ---------------------------------------------------------------------------
@@ -300,7 +389,7 @@ fetch_links() {
 
     if [[ -z "$token" || -z "$collection" ]]; then
         warn "RAINDROP_TOKEN or RAINDROP_COLLECTION_ID not set — skipping links"
-        echo "links: []"
+        echo ""
         return
     fi
 
@@ -315,7 +404,7 @@ fetch_links() {
 
     if [[ "$http_code" != "200" ]]; then
         warn "Raindrop.io API returned HTTP $http_code — skipping links"
-        echo "links: []"
+        echo ""
         return
     fi
 
@@ -334,7 +423,7 @@ fetch_links() {
 
     if [[ -z "$links_yaml" ]]; then
         warn "No links returned from Raindrop.io"
-        echo "links: []"
+        echo ""
         return
     fi
 
@@ -457,10 +546,22 @@ main() {
 
     local book_yaml film_yaml anime_yaml track_yaml links_yaml
     book_yaml=$(fetch_book)
+    if [[ -z "$book_yaml" ]]; then
+        book_yaml=$(previous_block book)
+        [[ -n "$book_yaml" ]] && warn "Keeping previous book from $DATA_FILE"
+    fi
     film_yaml=$(fetch_film)
     anime_yaml=$(fetch_anime)
     track_yaml=$(fetch_track)
+    if [[ -z "$track_yaml" ]]; then
+        track_yaml=$(previous_block track)
+        [[ -n "$track_yaml" ]] && warn "Keeping previous track from $DATA_FILE"
+    fi
     links_yaml=$(fetch_links)
+    if [[ -z "$links_yaml" ]]; then
+        links_yaml=$(previous_block links)
+        [[ -n "$links_yaml" ]] && warn "Keeping previous links from $DATA_FILE"
+    fi
     update_latest_reads "$RAINDROP_JSON_FILE"
 
     write_yaml "$book_yaml" "$film_yaml" "$anime_yaml" "$track_yaml" "$links_yaml"

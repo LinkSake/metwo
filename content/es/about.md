@@ -1,5 +1,6 @@
 +++
 title = "sobre mí"
+description = "Sobre Luis Ángel Ortega, escritor, poeta y desarrollador de software de Chihuahua, México, y cómo contactarlo."
 simple = true
 +++
 
@@ -11,4 +12,4 @@ Soy Luis Ángel, un desarrollador de software y escritor de México. Soy una per
 
 ## contacto
 
-Hoy en día realmente no uso mucho las redes sociales, pero ¡me encantaría conversar! Así que la mejor manera de ponerse en contacto es por correo electrónico ([hey@luisangel.me](mailto:hey@luisangel.me)) o Bluesky ([@linksake.bsky.social](https://bsky.app/profile/linksake.bsky.social)) (￣▽￣)ノ
+Hoy en día realmente no uso mucho las redes sociales, pero ¡me encantaría conversar! Así que la mejor manera de ponerse en contacto es por correo electrónico ([hey@luisangel.me](mailto:hey@luisangel.me)) o Bluesky ([@luisangel.me](https://bsky.app/profile/luisangel.me)) (￣▽￣)ノ

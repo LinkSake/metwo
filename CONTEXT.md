@@ -2,7 +2,7 @@
 
 ## Who is this for
 
-**Luis Ángel Ortega** — Mexican developer, writer, and poet from Chihuahua. Active on Bluesky (`@linksake.bsky.social`) and Instagram (`@linksake`). Prefers personal, independent web over social media platforms.
+**Luis Ángel Ortega** — Mexican developer, writer, and poet from Chihuahua. Active on Bluesky (`@luisangel.me`) and Instagram (`@linksake`). Prefers personal, independent web over social media platforms.
 
 ## The site now
 
@@ -55,7 +55,7 @@ Layout inspiration: paco.me and jamesg.blog — bio card at top, named sections 
 
 | Source | Feed URL | Data available |
 |---|---|---|
-| GoodReads | `https://www.goodreads.com/review/list_rss/76567849?shelf=currently-reading` | Title, author |
+| GoodReads | `https://www.goodreads.com/user/show/76567849-luis-ortega` (profile page, "Currently Reading" box; the RSS feed 404s since 2026-11) | Title, author, book URL |
 | Letterboxd | `https://letterboxd.com/linksake/rss/` | Film title, year, rating, watched date |
 | MyAnimeList | `https://myanimelist.net/animelist/LinkSake/load.json?status=1` | Anime title, episode progress, URL |
 | Last.fm | API (`user.getrecenttracks`, key in `.env`) | Track title, artist, URL |
@@ -67,7 +67,7 @@ Layout inspiration: paco.me and jamesg.blog — bio card at top, named sections 
 
 | Platform | Handle | POSSE strategy |
 |---|---|---|
-| Bluesky | `@linksake.bsky.social` | Cross-post notes via AT Protocol script (Phase 5) |
+| Bluesky | `@luisangel.me` | Cross-post notes via AT Protocol script (Phase 5) |
 | Instagram | `@linksake` | Social link only — no public RSS/API |
 | Substack EN | `linksake.substack.com` | Write on site first, cross-post to Substack |
 | Substack ES | `luisangelortega.substack.com` | Same |
